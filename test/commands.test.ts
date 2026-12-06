@@ -151,6 +151,107 @@ describe('maintenance end', { timeout: 30_000 }, () => {
     expect(result.code).toBe(0);
     expect(writes(server!)).toEqual([]);
   });
+
+  it('omits silence_alerts without the flag and sends it on start and schedule with --silence-alerts', async () => {
+    const plainRes = await cli(
+      () => ({
+        status: 201,
+        body: {
+          id: 8,
+          started_at: new Date().toISOString(),
+          ended_at: new Date().toISOString(),
+        },
+      }),
+      [
+        'maintenance',
+        'start',
+        '--page',
+        '12',
+        '--servers',
+        '5',
+        '--title',
+        'Plain work',
+        '--description',
+        'No alert mute',
+        '--json',
+      ],
+    );
+    expect(plainRes.code).toBe(0);
+    expect(
+      (server!.requests.at(-1)?.body as Record<string, unknown>).silence_alerts,
+    ).toBeUndefined();
+
+    await server!.close();
+    server = undefined;
+
+    const startRes = await cli(
+      () => ({
+        status: 201,
+        body: {
+          id: 9,
+          started_at: new Date().toISOString(),
+          ended_at: new Date().toISOString(),
+        },
+      }),
+      [
+        'maintenance',
+        'start',
+        '--page',
+        '12',
+        '--servers',
+        '5',
+        '--title',
+        'DB upgrade',
+        '--description',
+        'Planned downtime',
+        '--silence-alerts',
+        '--json',
+      ],
+    );
+    expect(startRes.code).toBe(0);
+    expect(server!.requests.at(-1)?.body).toMatchObject({
+      title: 'DB upgrade',
+      silence_alerts: true,
+    });
+
+    await server!.close();
+    server = undefined;
+
+    const futureAt = new Date(Date.now() + 3_600_000).toISOString();
+    const scheduleRes = await cli(
+      () => ({
+        status: 201,
+        body: {
+          id: 10,
+          started_at: futureAt,
+          ended_at: new Date(Date.now() + 7_200_000).toISOString(),
+        },
+      }),
+      [
+        'maintenance',
+        'schedule',
+        '--page',
+        '12',
+        '--servers',
+        '5',
+        '--at',
+        futureAt,
+        '--for',
+        '1h',
+        '--title',
+        'Nightly rollout',
+        '--description',
+        'Planned downtime',
+        '--silence-alerts',
+        '--json',
+      ],
+    );
+    expect(scheduleRes.code).toBe(0);
+    expect(server!.requests.at(-1)?.body).toMatchObject({
+      title: 'Nightly rollout',
+      silence_alerts: true,
+    });
+  });
 });
 
 const currentPlan = {

@@ -29,6 +29,9 @@ const VALUES: Record<string, string[]> = {
   'scenarios test --timeout': SCENARIO_TIMEOUTS.map(String),
   'incidents list --status': STATUSES,
   'reports create --status': ['downtime', 'degraded'],
+  'maintenance-windows list --state': ['active', 'upcoming', 'past'],
+  'maintenance-windows create --freq': ['daily', 'weekly', 'monthly'],
+  'maintenance-windows update --freq': ['daily', 'weekly', 'monthly'],
 };
 
 /**

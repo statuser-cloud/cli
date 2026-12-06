@@ -13,6 +13,12 @@ import { textLength } from '../text-length.js';
 
 type Maintenance =
   components['schemas']['StatusPagePlannedMaintenanceResponseDto'];
+// `silence_alerts` is optional on the wire (defaults to false server-side);
+// omit it unless `--silence-alerts` was passed so older API servers don't reject it.
+type CreatePlannedMaintenanceBody = Omit<
+  components['schemas']['CreateStatusPagePlannedMaintenanceDto'],
+  'silence_alerts'
+> & { silence_alerts?: boolean };
 
 const DEFAULT_WINDOW = '30m';
 // `MaxLength` of an update message in the API.
@@ -25,6 +31,7 @@ interface StartOptions {
   for: string;
   servers?: string;
   allServers?: boolean;
+  silenceAlerts?: boolean;
 }
 
 interface ScheduleOptions extends StartOptions {
@@ -38,8 +45,8 @@ interface EndOptions {
 
 /**
  * Planned maintenance is shown on the status page and announced to
- * subscribers; it does NOT mute alerts. Pausing checks around a deploy is a
- * separate step (`servers pause` / `servers resume --from`).
+ * subscribers. Pass `--silence-alerts` to also bind a project maintenance
+ * window that mutes alerts for the affected servers while the work runs.
  */
 export function registerMaintenanceCommands(program: Command): void {
   const maintenance = program
@@ -55,6 +62,7 @@ export function registerMaintenanceCommands(program: Command): void {
     .option('--servers <ids>', t.optServers)
     .option('--all-servers', t.optAllServers)
     .option('--for <duration>', t.optFor, DEFAULT_WINDOW)
+    .option('--silence-alerts', t.optSilenceAlerts)
     .action(async (opts: StartOptions, command: Command) => {
       const windowMs = parseDuration(opts.for);
       const servers = pickServers(opts);
@@ -81,6 +89,7 @@ export function registerMaintenanceCommands(program: Command): void {
     .option('--servers <ids>', t.optServers)
     .option('--all-servers', t.optAllServers)
     .option('--for <duration>', t.optFor, DEFAULT_WINDOW)
+    .option('--silence-alerts', t.optSilenceAlerts)
     .action(async (opts: ScheduleOptions, command: Command) => {
       const windowMs = parseDuration(opts.for);
       // A start in the past would announce what already happened; work
@@ -277,15 +286,17 @@ async function createMaintenance(
 ): Promise<Maintenance> {
   const serverIds =
     servers === 'all' ? await pageServerIds(client, opts.page) : servers;
+  const body: CreatePlannedMaintenanceBody = {
+    title: opts.title,
+    description: opts.description,
+    started_at: start.toISOString(),
+    ended_at: new Date(start.getTime() + windowMs).toISOString(),
+    servers: serverIds.map((id) => ({ id })),
+    ...(opts.silenceAlerts ? { silence_alerts: true } : undefined),
+  };
   return client.call<Maintenance>({
     method: 'POST',
     path: `/v1/status-pages/${opts.page}/planned-maintenances`,
-    body: {
-      title: opts.title,
-      description: opts.description,
-      started_at: start.toISOString(),
-      ended_at: new Date(start.getTime() + windowMs).toISOString(),
-      servers: serverIds.map((id) => ({ id })),
-    },
+    body,
   });
 }
