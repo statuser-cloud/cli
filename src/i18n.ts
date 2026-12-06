@@ -515,6 +515,83 @@ const ru = {
   confirmDeleteMaintenance: (id: number, title: string) =>
     `Удалить плановые работы «${title}» (#${id}) со страницы? [y/N] `,
   colEnd: 'Конец',
+  optSilenceAlerts:
+    'не присылать алёрты по этим серверам и не учитывать простой в аптайме',
+
+  // maintenance-windows
+  cmdMw: 'окна обслуживания: глушение алёртов по серверам',
+  cmdMwList: 'список окон обслуживания',
+  cmdMwGet: 'окно обслуживания по id',
+  cmdMwStart: 'открыть разовое окно обслуживания с текущего момента',
+  cmdMwCreate: 'создать разовое или повторяющееся окно обслуживания',
+  cmdMwUpdate: 'изменить окно обслуживания',
+  cmdMwEnd: 'завершить идущее окно обслуживания сейчас',
+  cmdMwDelete: 'удалить окно обслуживания',
+  optMwState: 'состояние: active, upcoming или past',
+  optMwStartsAt: 'начало: дата и время, например 2026-12-08T03:00+03:00',
+  optMwEndsAt: 'конец: дата и время в формате ISO 8601',
+  optMwTimezone: 'часовой пояс IANA для повторов, например Europe/Moscow',
+  optMwFreq: 'повтор: daily, weekly или monthly',
+  optMwInterval: 'шаг повтора (по умолчанию 1)',
+  optMwWeekdays: 'дни недели (1..7 через запятую, только для weekly)',
+  optMwUntil: 'последняя дата повторов включительно: YYYY-MM-DD',
+  optMwCount: 'сколько раз повторить, считая первое окно',
+  optMwNoRecurrence: 'убрать правило повтора и сделать окно разовым',
+  optMwServers: 'id серверов проекта через запятую',
+  optMwAllServers: 'все серверы проекта',
+  mwStateInvalid: (raw: string) =>
+    `Неверное состояние: ${raw}. Допустимы: active, upcoming, past.`,
+  mwTitleInvalid: 'Название окна не может быть пустым.',
+  mwTitleTooLong: (max: number) =>
+    `Название окна не может превышать ${max} символов.`,
+  mwDateInvalid: (flag: string, raw: string) =>
+    `${flag}: неверная дата и время: ${raw}. Укажите календарную дату и смещение или Z, например 2026-12-08T03:00+03:00`,
+  mwTimezoneInvalid: (raw: string) =>
+    `--timezone: неверный часовой пояс IANA: ${raw || '(пусто)'}. Пример: Europe/Moscow`,
+  mwEndBeforeStart: 'Время окончания должно быть позже времени начала.',
+  mwTooLong: 'Длительность одного окна не может превышать 90 дней.',
+  mwEndsConflict: 'Укажите что-то одно: --ends-at или --for.',
+  mwEndsMissing: 'Укажите --ends-at <datetime> или --for <duration>.',
+  mwNoServers: 'Укажите --servers <id,…> или --all-servers.',
+  mwBothServers: 'Укажите что-то одно: --servers или --all-servers.',
+  mwTooManyServers: (max: number) =>
+    `Для одного окна можно выбрать не более ${max} серверов.`,
+  mwProjectEmpty: (id: number) => `В проекте #${id} нет серверов.`,
+  mwNoProjects: 'В аккаунте не найдено ни одного проекта.',
+  mwRecurrenceConflict:
+    'Нельзя одновременно указать --no-recurrence и параметры повтора.',
+  mwFreqRequired:
+    'Параметры повтора (--interval, --weekdays, --until, --count) требуют --freq.',
+  mwFreqInvalid: (raw: string) =>
+    `Неверная частота повтора: ${raw}. Допустимы: daily, weekly, monthly.`,
+  mwIntervalInvalid: (raw: string, max: number) =>
+    `--interval: ожидается целое число от 1 до ${max}, получено: ${raw}.`,
+  mwWeekdaysOnlyWeekly:
+    '--weekdays используется только вместе с --freq weekly.',
+  mwWeekdaysInvalid: (raw: string) =>
+    `--weekdays: ожидаются целые числа от 1 до 7 через запятую, получено: ${raw}.`,
+  mwWeekdaysMissingAnchor: (day: number) =>
+    `--weekdays: должен включать день недели первого окна (${day} в указанном часовом поясе).`,
+  mwUntilInvalid: (raw: string) =>
+    `--until: ожидается существующая дата YYYY-MM-DD, получено: ${raw}.`,
+  mwUntilBeforeStart: (startDate: string) =>
+    `--until: дата окончания повторов не может быть раньше начала первого окна (${startDate}).`,
+  mwCountInvalid: (raw: string, max: number) =>
+    `--count: ожидается целое число от 1 до ${max}, получено: ${raw}.`,
+  mwEmptyPatch: 'Укажите хотя бы один параметр для изменения окна.',
+  mwEmpty: 'Окон обслуживания нет.',
+  colState: 'Статус',
+  colStart: 'Начало',
+  colServers: 'Серверы',
+  mwStarted: (id: number, until: string) =>
+    `Окно обслуживания #${id} открыто до ${until}.`,
+  mwCreated: (id: number, start: string, end: string) =>
+    `Окно обслуживания #${id} создано: ${start} — ${end}.`,
+  mwUpdated: (id: number) => `Окно обслуживания #${id} обновлено.`,
+  mwEnded: (id: number) => `Идущее окно обслуживания #${id} завершено.`,
+  confirmDeleteMw: (id: number, title: string) =>
+    `Удалить окно обслуживания «${title}» (#${id})? [y/N] `,
+
   cmdCompletion: 'напечатать скрипт автодополнения для bash, zsh или fish',
   argShell: 'оболочка: bash, zsh или fish',
 };
@@ -992,6 +1069,78 @@ const en: Messages = {
   confirmDeleteMaintenance: (id, title) =>
     `Remove planned maintenance "${title}" (#${id}) from the page? [y/N] `,
   colEnd: 'End',
+  optSilenceAlerts:
+    'mute alerts for these servers and exclude downtime from uptime',
+
+  cmdMw: 'maintenance windows: mute alerts for servers',
+  cmdMwList: 'list maintenance windows',
+  cmdMwGet: 'maintenance window by id',
+  cmdMwStart: 'open a one-off maintenance window starting now',
+  cmdMwCreate: 'create a one-off or recurring maintenance window',
+  cmdMwUpdate: 'update a maintenance window',
+  cmdMwEnd: 'end an active maintenance window now',
+  cmdMwDelete: 'delete a maintenance window',
+  optMwState: 'state filter: active, upcoming or past',
+  optMwStartsAt: 'start: date and time, e.g. 2026-12-08T03:00+03:00',
+  optMwEndsAt: 'end: ISO 8601 date and time',
+  optMwTimezone: 'IANA timezone for recurrences, e.g. Europe/Moscow',
+  optMwFreq: 'recurrence frequency: daily, weekly or monthly',
+  optMwInterval: 'recurrence interval (default 1)',
+  optMwWeekdays: 'weekdays (comma-separated 1..7, weekly only)',
+  optMwUntil: 'inclusive last recurrence date: YYYY-MM-DD',
+  optMwCount: 'number of occurrences including the first',
+  optMwNoRecurrence: 'clear recurrence and make the window one-off',
+  optMwServers: 'comma-separated project server ids',
+  optMwAllServers: 'all servers in the project',
+  mwStateInvalid: (raw) =>
+    `Invalid state: ${raw}. Expected active, upcoming or past.`,
+  mwTitleInvalid: 'Window title cannot be empty.',
+  mwTitleTooLong: (max) => `Window title cannot exceed ${max} characters.`,
+  mwDateInvalid: (flag, raw) =>
+    `${flag}: invalid date/time: ${raw}. Include a valid calendar date and timezone offset or Z, e.g. 2026-12-08T03:00+03:00`,
+  mwTimezoneInvalid: (raw) =>
+    `--timezone: invalid IANA timezone: ${raw || '(empty)'}. Example: Europe/Moscow`,
+  mwEndBeforeStart: 'End time must be later than start time.',
+  mwTooLong: 'A single occurrence cannot exceed 90 days.',
+  mwEndsConflict: 'Pass either --ends-at or --for, not both.',
+  mwEndsMissing: 'Pass --ends-at <datetime> or --for <duration>.',
+  mwNoServers: 'Pass --servers <id,…> or --all-servers.',
+  mwBothServers: 'Pass either --servers or --all-servers, not both.',
+  mwTooManyServers: (max) => `A single window supports at most ${max} servers.`,
+  mwProjectEmpty: (id) => `Project #${id} has no servers.`,
+  mwNoProjects: 'No projects found in the account.',
+  mwRecurrenceConflict:
+    'Cannot pass --no-recurrence together with recurrence options.',
+  mwFreqRequired:
+    'Recurrence options (--interval, --weekdays, --until, --count) require --freq.',
+  mwFreqInvalid: (raw) =>
+    `Invalid recurrence frequency: ${raw}. Expected daily, weekly or monthly.`,
+  mwIntervalInvalid: (raw, max) =>
+    `--interval: integer between 1 and ${max} expected, got ${raw}.`,
+  mwWeekdaysOnlyWeekly: '--weekdays can only be used with --freq weekly.',
+  mwWeekdaysInvalid: (raw) =>
+    `--weekdays: comma-separated integers 1..7 expected, got ${raw}.`,
+  mwWeekdaysMissingAnchor: (day) =>
+    `--weekdays: must include the weekday of the first occurrence (${day} in the selected timezone).`,
+  mwUntilInvalid: (raw) =>
+    `--until: valid calendar date YYYY-MM-DD expected, got ${raw}.`,
+  mwUntilBeforeStart: (startDate) =>
+    `--until: recurrence end date cannot be earlier than the first occurrence (${startDate}).`,
+  mwCountInvalid: (raw, max) =>
+    `--count: integer between 1 and ${max} expected, got ${raw}.`,
+  mwEmptyPatch: 'Pass at least one field to update the window.',
+  mwEmpty: 'No maintenance windows.',
+  colState: 'State',
+  colStart: 'Start',
+  colServers: 'Servers',
+  mwStarted: (id, until) => `Maintenance window #${id} opened until ${until}.`,
+  mwCreated: (id, start, end) =>
+    `Maintenance window #${id} created: ${start} — ${end}.`,
+  mwUpdated: (id) => `Maintenance window #${id} updated.`,
+  mwEnded: (id) => `Active occurrence of maintenance window #${id} ended.`,
+  confirmDeleteMw: (id, title) =>
+    `Delete maintenance window "${title}" (#${id})? [y/N] `,
+
   cmdCompletion: 'print the completion script for bash, zsh or fish',
   argShell: 'shell: bash, zsh or fish',
 };

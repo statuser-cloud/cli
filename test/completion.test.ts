@@ -49,6 +49,12 @@ describe('statuser completion', { timeout: 30_000 }, () => {
     expect(bash(file, 'statuser servers update --project 100 --dry')).toEqual([
       '--dry-run',
     ]);
+    expect(bash(file, 'statuser maintenance-windows list --state up')).toEqual([
+      'upcoming',
+    ]);
+    expect(bash(file, 'statuser maintenance-windows create --freq w')).toEqual([
+      'weekly',
+    ]);
   });
 
   it.runIf(has('zsh'))('is valid zsh', async () => {
