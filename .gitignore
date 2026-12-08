@@ -8,3 +8,7 @@ dist
 .vscode
 *.tsbuildinfo
 build
+
+# Local AI agent tooling
+.agents/
+.codex/
