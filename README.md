@@ -4,6 +4,8 @@
 [![CI](https://github.com/statuser-cloud/cli/actions/workflows/ci.yml/badge.svg)](https://github.com/statuser-cloud/cli/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+Русский | [English](README.en.md)
+
 Утилита командной строки для [Statuser](https://statuser.cloud). Добавляет и настраивает серверы, описывает серверы и сценарные проверки как код, ставит проверки на паузу на время деплоя, ведёт плановые работы и отчёты на странице статуса, отправляет heartbeat из крон-задач. Работает поверх [публичного API Statuser](https://statuser.cloud/api-reference) с авторизацией по API-ключу.
 
 ```console
@@ -166,7 +168,7 @@ statuser apply                                      # привести прое�
 
 - Поля называются так же, как в [API](https://statuser.cloud/api-reference). Сервер узнаётся по `id`, а без него — по имени внутри проекта.
 - Секреты API не возвращает, поэтому в файле они задаются ссылкой на переменную окружения: `"http_auth_password": "$SHOP_PASSWORD"`. Значения секретных заголовков `export` заменяет такими же ссылками и называет переменные. Строку, которая сама начинается с `$`, пишите как `$$…`. Адрес, тело запроса и логин выгружаются как есть, поэтому проверьте файл перед коммитом.
-- Ошибки в файле `apply` показывает до первой записи. Если запись всё же остановилась на ошибке, повторный `apply` продолжит с этого места.
+- Ошибки в файле `apply` показывает до первой записи. Если запись остановилась на подтверждённом отказе API или соединение не успело установиться, повторный `apply` продолжит с этого места. При обрыве ответа после отправки записи исход неизвестен — сначала сверьте состояние через `statuser diff`.
 - `apply` не удаляет серверы и не меняет их протокол. Серверы, которых нет в файле, только показываются в плане.
 
 ## Сценарии
@@ -211,7 +213,7 @@ statuser scenarios test checks/checkout.spec.ts \
     {
       "name": "Оформление заказа",
       "file": "checks/checkout.spec.ts",
-      "interval": 300,
+      "interval": 900,
       "timeout": 60,
       "location": "msk-1",
       "env": { "SHOP_LOGIN": "$SHOP_LOGIN", "SHOP_PASSWORD": "$SHOP_PASSWORD" }
@@ -236,7 +238,7 @@ $ statuser scenarios deploy
 | `name`       | Имя сервера в Statuser. По нему сценарий узнаётся внутри проекта                                 |
 | `id`         | Необязательно. Нужен, чтобы переименовать сценарий: без него новое имя заведёт новый сервер      |
 | `file`       | Путь к тесту относительно `statuser.json`                                                        |
-| `interval`   | Как часто проверять, секунд: от 60 до 86 400 и не меньше таймаута. По умолчанию 300              |
+| `interval`   | Как часто проверять, секунд: на тарифе **Pro** от 900, на **Team** от 600, не больше 86 400 и не меньше таймаута. Значение по умолчанию для сценария — 900 |
 | `timeout`    | Сколько ждать прогон, секунд: 15, 30, 45, 60 или 120. По умолчанию 30                            |
 | `location`   | Откуда проверять: `msk-1`, `spb-1`, `ala-1`, `nyc-1` или `ams-1`. По умолчанию `msk-1`           |
 | `env`        | Переменные окружения теста. Имена — заглавными буквами, значение `$NAME` берётся из окружения CI |
@@ -281,11 +283,13 @@ statuser servers resume --from paused.json
 Объявить заранее:
 
 ```bash
-statuser maintenance schedule --page 12 --all-servers --at 2026-11-20T03:00+03:00 --for 1h \
+statuser maintenance schedule --page 12 --all-servers --at "$MAINTENANCE_AT" --for 1h \
   --title "Переезд базы данных" --description "Магазин будет недоступен до 30 минут"
 statuser maintenance list --page 12
 statuser maintenance delete 77 --page 12
 ```
+
+Время `--at` должно быть в будущем в формате ISO 8601, например `2027-01-20T03:00+03:00`.
 
 Открыть и закрыть, когда работы идут сейчас:
 
@@ -346,6 +350,7 @@ STATUSER_HEARTBEAT_TOKEN=… statuser run -- ./backup.sh
 - Если на машине есть API-ключ, токен можно не копировать: `statuser run --server 101 -- ./backup.sh`.
 - Пока не пришёл первый сигнал, Statuser не знает, что задача запущена, и пропуски не считает. Интервал и допустимую задержку heartbeat-сервера задайте с запасом на самую долгую задачу.
 - Разовый сигнал без команды: `statuser heartbeat ping "$TOKEN"`, сигнал ошибки — с `--fail`.
+- Готовые шаблоны скриптов для бэкапов PostgreSQL, MySQL и MS SQL, обёртка для cron и юниты systemd собраны в репозитории [statuser-cloud/examples](https://github.com/statuser-cloud/examples).
 
 ## Инциденты
 
@@ -402,34 +407,49 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Прогнать тесты
+      - name: Прогнать тесты из statuser.json
         run: |
-          for file in checks/*.spec.ts; do
-            npx -y @statuser/cli scenarios test "$file" \
-              --env SHOP_LOGIN='$SHOP_LOGIN' --env SHOP_PASSWORD='$SHOP_PASSWORD'
-          done
+          node -e '
+            const fs = require("fs");
+            const { execFileSync } = require("child_process");
+            const cfg = JSON.parse(fs.readFileSync("statuser.json", "utf8"));
+            for (const s of cfg.scenarios || []) {
+              const args = ["-y", "@statuser/cli", "scenarios", "test", s.file];
+              if (s.location) args.push("--location", s.location);
+              if (s.timeout) args.push("--timeout", String(s.timeout));
+              for (const [k, v] of Object.entries(s.env || {})) args.push("--env", `${k}=${v}`);
+              execFileSync("npx", args, { stdio: "inherit" });
+            }
+          '
       - name: Выкатить
         run: npx -y @statuser/cli scenarios deploy
 ```
 
 ### GitLab CI
 
-Пауза проверок вокруг деплоя. `after_script` выполняется и при упавшем деплое, поэтому проверки возобновятся в любом случае:
+Ограниченное по времени окно обслуживания вокруг деплоя (`resource_group` не даёт двум деплоям в один проект пересечься, а `--for 30m` гарантирует возврат уведомлений даже при потере раннера или таймауте job):
 
 ```yaml
 deploy:
   image: node:22
+  resource_group: statuser-deploy
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   variables:
     STATUSER_PROJECT: '100000'
   before_script:
-    - npx -y @statuser/cli servers pause --project "$STATUSER_PROJECT" --json > paused.json
+    - npx -y @statuser/cli maintenance-windows start --all-servers --project "$STATUSER_PROJECT" --title "Деплой $CI_COMMIT_SHORT_SHA" --for 30m --json > maintenance.json
   script:
     - ./deploy.sh
   after_script:
-    - npx -y @statuser/cli servers resume --from paused.json
+    - |
+      if [ -s maintenance.json ]; then
+        WINDOW_ID="$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync("maintenance.json", "utf8")).id))')"
+        npx -y @statuser/cli maintenance-windows end "$WINDOW_ID"
+      fi
 ```
 
-`STATUSER_API_KEY` задайте в настройках CI/CD проекта как замаскированную переменную.
+`STATUSER_API_KEY` задайте в настройках CI/CD проекта как защищённую и замаскированную переменную. Подберите `--for` с запасом под время вашего деплоя.
 
 ## Справка
 
@@ -491,7 +511,9 @@ statuser logout
 
 ## Смотрите также
 
-[MCP-сервер Statuser](https://github.com/statuser-cloud/mcp) даёт то же API ИИ-клиентам: Claude Code, Cursor, VS Code.
+- [MCP-сервер Statuser](https://github.com/statuser-cloud/mcp) даёт то же API ИИ-клиентам: Claude Code, Cursor, VS Code.
+- [Примеры скриптов и CI](https://github.com/statuser-cloud/examples) — готовые бэкапы PostgreSQL/MySQL/MS SQL, обёртка для cron, systemd-таймеры и пайплайны для деплоя.
+- [Statuser Cloud на GitHub](https://github.com/statuser-cloud) и [документация](https://statuser.cloud/docs).
 
 ## Обратная связь
 
