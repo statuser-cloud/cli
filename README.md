@@ -36,7 +36,7 @@ Locator: getByRole('heading', { name: 'Мои заказы' })
 
 ## Установка
 
-Через npm, если на машине есть Node.js 20.19 или новее:
+Через npm, если на машине есть Node.js 22.13 или новее:
 
 ```bash
 npm install -g @statuser/cli

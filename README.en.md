@@ -36,7 +36,7 @@ Trace: https://…/trace.zip
 
 ## Installation
 
-Via npm (requires Node.js 20.19 or newer):
+Via npm (requires Node.js 22.13 or newer):
 
 ```bash
 npm install -g @statuser/cli
