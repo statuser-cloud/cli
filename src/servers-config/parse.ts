@@ -1,5 +1,5 @@
 import { t } from '../i18n.js';
-import { HOST_PATTERN } from './host-pattern.js';
+import { HOST_PATTERN, isValidDnsHost } from './host-pattern.js';
 import { textLength } from '../text-length.js';
 import { resolveEnvValue } from '../scenarios/config.js';
 import {
@@ -24,7 +24,7 @@ export interface DesiredServer {
 }
 
 const LOCATIONS = ['msk-1', 'spb-1', 'ala-1', 'nyc-1', 'ams-1'];
-const DNS_TYPES = [
+export const DNS_TYPES = [
   'A',
   'AAAA',
   'CNAME',
@@ -34,9 +34,17 @@ const DNS_TYPES = [
   'SOA',
   'PTR',
   'SRV',
-];
-const ENUMS: Record<string, string[]> = {
-  http_method: ['head', 'get', 'options', 'post', 'put', 'patch'],
+] as const;
+export const HTTP_METHODS = [
+  'head',
+  'get',
+  'options',
+  'post',
+  'put',
+  'patch',
+] as const;
+const ENUMS: Record<string, readonly string[]> = {
+  http_method: HTTP_METHODS,
   keyword_mode: ['present', 'absent'],
   http_auth_type: ['none', 'basic', 'bearer'],
   llm_provider: ['openai_compatible', 'anthropic_compatible'],
@@ -84,8 +92,8 @@ const HEADER_CONTROL = /[\x00-\x08\x0a-\x1f\x7f]/;
 // eslint-disable-next-line no-control-regex
 const AUTH_CONTROL = /[\x00-\x1f\x7f]/;
 // `SUCCESS_HTTP_CODE_PATTERN` and its list size in the backend.
-const SUCCESS_CODE = /^[1-5](xx|\d\d)$/;
-const SUCCESS_CODES_MAX = 20;
+export const SUCCESS_CODE = /^[1-5](xx|\d\d)$/;
+export const SUCCESS_CODES_MAX = 20;
 
 /**
  * Validates the `servers` section. Everything that can be checked without
@@ -231,7 +239,12 @@ function checkField(
   }
   if (key in STRINGS) {
     if (typeof value !== 'string') return t.cfgString;
-    if (key === 'host' && !HOST_PATTERN.test(value.trim())) {
+    if (
+      key === 'host' &&
+      !(protocol === 'dns'
+        ? isValidDnsHost(value.trim())
+        : HOST_PATTERN.test(value.trim()))
+    ) {
       return t.cfgHostInvalid;
     }
     // The API trims these and refuses an empty result.
@@ -270,7 +283,7 @@ function checkField(
   if (key === 'dns_record_types') {
     return Array.isArray(value) &&
       value.length > 0 &&
-      value.every((v) => DNS_TYPES.includes(v))
+      value.every((v) => DNS_TYPES.includes(v as (typeof DNS_TYPES)[number]))
       ? null
       : t.cfgListOf(DNS_TYPES.join(', '));
   }

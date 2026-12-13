@@ -23,9 +23,11 @@ import { describeWriteFailure } from '../write-failure.js';
 import { confirmDeletion } from '../confirm.js';
 import { registerServersAdd } from './servers-add.js';
 import { registerServersChecks } from './servers-checks.js';
+import { registerServersImport } from './servers-import.js';
 
 export type Server = components['schemas']['ServerResponseDto'];
 type CurrentPlan = components['schemas']['CurrentPlanResponseDto'];
+type Project = components['schemas']['ProjectResponseDto'];
 
 export async function listServers(
   client: StatuserClient,
@@ -138,6 +140,7 @@ export function registerServersCommands(program: Command): void {
     });
 
   registerServersAdd(servers);
+  registerServersImport(servers);
   registerServersChecks(servers);
 
   servers
@@ -338,6 +341,87 @@ export function registerServersCommands(program: Command): void {
         return describeUpdate(id, plan.fields, plan.notApplicable);
       });
     });
+
+  servers
+    .command('move')
+    .description(t.cmdServersMove)
+    .argument('[ids...]', 'id')
+    .requiredOption('--to <project_id>', t.optToProject, parseId)
+    .option('--project <id>', t.optProject, parseId)
+    .option('--protocol <protocol>', t.optProtocol, parseProtocol)
+    .option('--dry-run', t.optDryRun)
+    .action(
+      async (
+        ids: string[],
+        opts: {
+          to: number;
+          project?: number;
+          protocol?: string;
+          dryRun?: boolean;
+        },
+        command: Command,
+      ) => {
+        if (!ids.length && opts.project === undefined) {
+          throw new CliError(t.serversNoTargets, ExitCode.Usage);
+        }
+        for (const rawId of ids) parseId(rawId);
+        const { client } = await authedClient(command);
+        const [allRaw, projects] = await Promise.all([
+          listServers(client, opts.project),
+          client.call<Project[]>({ method: 'GET', path: '/v1/projects' }),
+        ]);
+        if (!projects.some((p) => p.id === opts.to)) {
+          throw new StatuserApiError(
+            404,
+            t.projectNotFound(opts.to),
+            'project_not_found',
+          );
+        }
+        const filtered = opts.protocol
+          ? allRaw.filter((server) => server.protocol === opts.protocol)
+          : allRaw;
+        const targets = pickTargets(filtered, ids, opts.project);
+        if (opts.dryRun) {
+          const planned = targets.map((server) => ({
+            id: server.id,
+            name: server.name,
+            from_project_id: server.project_id,
+            skipped: server.project_id === opts.to,
+          }));
+          if (globalOptions(command).json) {
+            printJson({
+              dry_run: true,
+              to_project_id: opts.to,
+              planned,
+            });
+          } else {
+            for (const item of planned) {
+              printLine(
+                item.skipped
+                  ? t.alreadyInProject(item.id, opts.to)
+                  : t.movedOne(item.id, opts.to),
+              );
+            }
+            printLine(t.deployDryRunDone);
+          }
+          return;
+        }
+        const result = await bulkApply(
+          targets,
+          (server) =>
+            server.project_id === opts.to
+              ? t.alreadyInProject(server.id, opts.to)
+              : null,
+          (server) =>
+            client.call({
+              method: 'PATCH',
+              path: `/v1/servers/${server.id}`,
+              body: { project_id: opts.to },
+            }),
+        );
+        report(command, result, (id) => t.movedOne(id, opts.to));
+      },
+    );
 }
 
 interface UpdateOptions {

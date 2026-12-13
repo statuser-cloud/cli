@@ -292,6 +292,67 @@ const ru = {
 
   // servers update
   cmdServersUpdate: 'изменить настройки серверов',
+  cmdServersMove: 'перенести серверы в другой проект',
+  cmdServersImport: 'массово добавить серверы из CSV, TXT или stdin',
+  argImportFile: 'путь к CSV/TXT файлу или - для чтения из stdin',
+  optToProject: 'id целевого проекта',
+  projectNotFound: (id: number) => `Проект #${id} не найден.`,
+  alreadyInProject: (id: number, projectId: number) =>
+    `#${id}: уже в проекте #${projectId}, пропущен`,
+  movedOne: (id: number, projectId: number) =>
+    `#${id}: перенесён в проект #${projectId}`,
+  optImportProtocol:
+    'протокол: http, keyword, ping, tcp, dns (по умолчанию http для URL и ping для IP)',
+  optHttpMethod:
+    'HTTP-метод для http/keyword (по умолчанию head для http, get для keyword)',
+  optHttpBody: 'тело запроса для http/keyword',
+  optNoFollowRedirects: 'не переходить по HTTP-редиректам',
+  optSuccessCodes: 'успешные HTTP-коды через запятую, например 200,301,2xx',
+  importEmpty: (source: string) => `В ${source} нет ни одного адреса.`,
+  importProtocolNeeded:
+    'Не понять протокол по списку адресов: укажите --protocol (http, keyword, ping, tcp, dns).',
+  importLineError: (line: number, problem: string) =>
+    `Строка ${line}: ${problem}`,
+  importParseFailed: (count: number) =>
+    `Исправьте ошибки в списке (строк с ошибками: ${count}) перед отправкой.`,
+  importSchemeUnsupported: 'поддерживаются только http:// и https://',
+  importHostEmpty: 'не указан адрес',
+  importHostTooLong: (max: number) => `адрес длиннее ${max} символов`,
+  importNameTooLong: (max: number) => `имя длиннее ${max} символов`,
+  importHostInvalid: 'некорректный адрес',
+  importHostForbidden:
+    'внутренний адрес: проверки идут снаружи, API его не примет',
+  importPortInvalid: 'порт должен быть целым числом от 1 до 65535',
+  importPortConflict: 'порт в адресе не совпадает с колонкой порта',
+  importPortRequired: 'для tcp укажите порт в строке или флаг --port',
+  importTcpPathNotAllowed:
+    'для tcp укажите только хост и порт без пути или query',
+  importUnclosedQuote: 'незакрытая кавычка или неверные кавычки в CSV',
+  importTooManyColumns:
+    'слишком много колонок в строке (экранируйте запятые кавычками)',
+  importKeywordRequired: 'для протокола keyword укажите --keyword',
+  importDnsTypesRequired: 'для протокола dns укажите --dns-types',
+  importOptionNotUsed: (flag: string, protocol: string) =>
+    `${flag}: не используется для протокола ${protocol}`,
+  importBatchSummaryDryRun: (
+    count: number,
+    batches: number,
+    protocol: string,
+  ) => `Готово к отправке: ${count} (${protocol}, пакетов: ${batches}).`,
+  importRowCreated: (host: string, id: number) => `+ ${host} (#${id})`,
+  importRowDuplicate: (host: string) => `= ${host} (дубль, пропущен)`,
+  importRowQuota: (host: string) => `! ${host} (сверх квоты тарифа)`,
+  importRowError: (host: string, message: string) => `× ${host} (${message})`,
+  importRowUnknownError: 'неизвестная ошибка',
+  importSummary: (
+    created: number,
+    duplicates: number,
+    quota: number,
+    errors: number,
+  ) =>
+    `Создано: ${created}, дублей: ${duplicates}, сверх квоты: ${quota}, ошибок: ${errors}`,
+  importPartialAborted: (doneBatches: number, message: string) =>
+    `Остановлено после ${doneBatches} пакета(ов): ${message}`,
   optInterval: 'интервал проверки, секунд',
   optRequestTimeout: 'таймаут проверки, секунд',
   optRegions: 'локации через запятую: msk-1, spb-1, ala-1, nyc-1, ams-1',
@@ -855,6 +916,56 @@ const en: Messages = {
     `Report #${id} has no affected servers — nothing to update.`,
 
   cmdServersUpdate: 'change server settings',
+  cmdServersMove: 'move servers to another project',
+  cmdServersImport: 'bulk create servers from CSV, TXT or stdin',
+  argImportFile: 'path to a CSV/TXT file, or - to read from stdin',
+  optToProject: 'target project id',
+  projectNotFound: (id) => `Project #${id} not found.`,
+  alreadyInProject: (id, projectId) =>
+    `#${id}: already in project #${projectId}, skipped`,
+  movedOne: (id, projectId) => `#${id}: moved to project #${projectId}`,
+  optImportProtocol:
+    'protocol: http, keyword, ping, tcp, dns (default: http for URLs, ping for IPs)',
+  optHttpMethod:
+    'HTTP method for http/keyword (default: head for http, get for keyword)',
+  optHttpBody: 'request body for http/keyword',
+  optNoFollowRedirects: 'do not follow HTTP redirects',
+  optSuccessCodes: 'comma-separated successful HTTP codes, e.g. 200,301,2xx',
+  importEmpty: (source) => `No server hosts found in ${source}.`,
+  importProtocolNeeded:
+    'Cannot infer protocol from the host list: pass --protocol (http, keyword, ping, tcp, dns).',
+  importLineError: (line, problem) => `Line ${line}: ${problem}`,
+  importParseFailed: (count) =>
+    `Fix ${count} invalid line(s) in the list before submitting.`,
+  importSchemeUnsupported: 'only http:// and https:// are supported',
+  importHostEmpty: 'missing host',
+  importHostTooLong: (max) => `host longer than ${max} characters`,
+  importNameTooLong: (max) => `name longer than ${max} characters`,
+  importHostInvalid: 'invalid host format',
+  importHostForbidden:
+    'internal address: checks run from outside, and the API refuses it',
+  importPortInvalid: 'port must be a whole number between 1 and 65535',
+  importPortConflict: 'inline port does not match the port column',
+  importPortRequired: 'tcp requires a port per line or via --port',
+  importTcpPathNotAllowed:
+    'tcp target must be host[:port] without path or query',
+  importUnclosedQuote: 'unclosed or misplaced quote in CSV',
+  importTooManyColumns: 'too many columns in row (quote commas inside fields)',
+  importKeywordRequired: 'keyword protocol requires --keyword',
+  importDnsTypesRequired: 'dns protocol requires --dns-types',
+  importOptionNotUsed: (flag, protocol) =>
+    `${flag}: not used by protocol ${protocol}`,
+  importBatchSummaryDryRun: (count, batches, protocol) =>
+    `Ready to submit: ${count} (${protocol}, batches: ${batches}).`,
+  importRowCreated: (host, id) => `+ ${host} (#${id})`,
+  importRowDuplicate: (host) => `= ${host} (duplicate, skipped)`,
+  importRowQuota: (host) => `! ${host} (over plan quota)`,
+  importRowError: (host, message) => `× ${host} (${message})`,
+  importRowUnknownError: 'unknown error',
+  importSummary: (created, duplicates, quota, errors) =>
+    `Created: ${created}, duplicates: ${duplicates}, over quota: ${quota}, errors: ${errors}`,
+  importPartialAborted: (doneBatches, message) =>
+    `Stopped after ${doneBatches} batch(es): ${message}`,
   optInterval: 'check interval, seconds',
   optRequestTimeout: 'check timeout, seconds',
   optRegions: 'comma-separated locations: msk-1, spb-1, ala-1, nyc-1, ams-1',

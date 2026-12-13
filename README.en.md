@@ -126,15 +126,23 @@ The protocol is inferred from the target: URLs default to HTTP checks, IP addres
 - `update` with `--name`, `--host`, or `--description` updates a single server.
 - `delete` removes a server along with its check history and incidents, so it asks for confirmation first. In non-interactive CI, pass `--yes`.
 
-### Bulk updates
+### Bulk import and bulk actions
 
 ```bash
+statuser servers import hosts.csv --protocol http --project 100000 --dry-run
+statuser servers import tcp-hosts.csv --protocol tcp --port 5432
+cat domains.txt | statuser servers import - --protocol dns --dns-types A,AAAA
+
 statuser servers update --project 100000 --interval 60 --regions msk-1,spb-1 --dry-run
 statuser servers update --project 100000 --protocol http --ssl --domain
 statuser servers update 101 102 --latency-alert 800
+statuser servers move 101 102 --to 200000
+statuser servers move --project 100000 --to 200000 --dry-run
 ```
 
-Flags: `--interval`, `--timeout`, `--regions`, `--confirm-delay`, `--ssl` / `--no-ssl`, `--domain` / `--no-domain`, `--blocklist` / `--no-blocklist`, `--latency-alert <ms>` / `--no-latency-alert`. Only fields that actually change are sent. If a flag doesn't apply to a server's protocol (for example `--ssl` on a ping check), that server is skipped with an explanation. An error on one server does not stop the rest; `--json` returns `done`, `skipped`, and `failed`.
+`servers import <file|->` creates up to 100 monitors per `/v1/servers/bulk` request (larger files are automatically split into batches) from CSV, TSV, or line-separated lists (`host`, `port`, and `name` columns plus `#` comments are supported; HTTP URLs and IPs auto-detect the protocol). Duplicates and items exceeding the plan quota are reported per row in stdout and `--json`.
+
+`servers update` supports `--interval`, `--timeout`, `--regions`, `--confirm-delay`, `--ssl` / `--no-ssl`, `--domain` / `--no-domain`, `--blocklist` / `--no-blocklist`, `--latency-alert <ms>` / `--no-latency-alert`. Only changed fields are sent; servers whose protocol doesn't support a flag (such as `--ssl` on ping) are skipped with a note. `servers move` moves monitors to another project `--to <id>` (moved monitors adopt the target project's notification rules and are removed from the old project's status pages). One failed server does not stop the rest; `--json` returns `done`, `skipped`, and `failed`.
 
 ## Servers as Code
 

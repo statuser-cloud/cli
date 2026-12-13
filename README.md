@@ -126,15 +126,23 @@ statuser servers delete 101
 - `update` с `--name`, `--host` или `--description` меняет один сервер.
 - `delete` удаляет сервер вместе с историей проверок и инцидентами, поэтому сначала спрашивает подтверждение. В CI спросить некого, там нужен `--yes`.
 
-### Массовые правки
+### Массовые загрузка и правки
 
 ```bash
+statuser servers import hosts.csv --protocol http --project 100000 --dry-run
+statuser servers import tcp-hosts.csv --protocol tcp --port 5432
+cat domains.txt | statuser servers import - --protocol dns --dns-types A,AAAA
+
 statuser servers update --project 100000 --interval 60 --regions msk-1,spb-1 --dry-run
 statuser servers update --project 100000 --protocol http --ssl --domain
 statuser servers update 101 102 --latency-alert 800
+statuser servers move 101 102 --to 200000
+statuser servers move --project 100000 --to 200000 --dry-run
 ```
 
-Флаги: `--interval`, `--timeout`, `--regions`, `--confirm-delay`, `--ssl` / `--no-ssl`, `--domain` / `--no-domain`, `--blocklist` / `--no-blocklist`, `--latency-alert <мс>` / `--no-latency-alert`. Отправляются только поля, которые действительно меняются. Если флаг не относится к протоколу сервера, например `--ssl` у ping, сервер пропускается с объяснением. Ошибка на одном сервере не останавливает остальные, `--json` возвращает `done`, `skipped` и `failed`.
+`servers import <файл|->` загружает до 100 серверов за запрос в `/v1/servers/bulk` (большие файлы автоматически бьются на пакеты) из CSV, TSV или построчного списка (поддерживаются колонки `host`, `port`, `name`, комментарии `#`; для URL и IP протокол определяется сам). Дубли и строки сверх квоты тарифа возвращаются поштучно в выводе и `--json`.
+
+`servers update` принимает флаги: `--interval`, `--timeout`, `--regions`, `--confirm-delay`, `--ssl` / `--no-ssl`, `--domain` / `--no-domain`, `--blocklist` / `--no-blocklist`, `--latency-alert <мс>` / `--no-latency-alert`. Отправляются только поля, которые действительно меняются; если флаг не относится к протоколу сервера (например `--ssl` у ping), сервер пропускается с объяснением. `servers move` переносит серверы в другой проект `--to <id>` (перенесённые серверы начинают жить по правилам уведомлений нового проекта и пропадают со страниц статуса старого). Ошибка на одном сервере не останавливает остальные, `--json` возвращает `done`, `skipped` и `failed`.
 
 ## Серверы как код
 

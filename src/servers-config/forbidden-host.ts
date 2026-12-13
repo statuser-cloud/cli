@@ -66,9 +66,15 @@ export function isForbiddenHost(rawHost: string): boolean {
   const withScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)
     ? trimmed
     : `https://${trimmed}`;
+  // WHATWG URL rejects IPv6 zone/scope IDs (e.g. [fe80::1%eth0]); strip the
+  // scope suffix before parsing so scoped link-local addresses are still caught.
+  const withoutScope = withScheme.replace(
+    /(\[[0-9a-f:]+)%[^\]/]+(\])/gi,
+    '$1$2',
+  );
   let host: string;
   try {
-    host = new URL(withScheme).hostname.toLowerCase();
+    host = new URL(withoutScope).hostname.toLowerCase();
   } catch {
     return false;
   }

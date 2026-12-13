@@ -1,6 +1,6 @@
 import type { Server } from './commands/servers.js';
 import { isForbiddenHost } from './servers-config/forbidden-host.js';
-import { HOST_PATTERN } from './servers-config/host-pattern.js';
+import { HOST_PATTERN, isValidDnsHost } from './servers-config/host-pattern.js';
 import { textLength } from './text-length.js';
 
 type Protocol = Server['protocol'];
@@ -155,7 +155,11 @@ export function bulkTargetProblem(
   }
   if ('host' in plan.body) {
     const host = plan.body.host as string;
-    if (!HOST_PATTERN.test(host) || textLength(host) > 300) return 'host';
+    const valid =
+      server.protocol === 'dns'
+        ? isValidDnsHost(host)
+        : HOST_PATTERN.test(host);
+    if (!valid || textLength(host) > 300) return 'host';
     if (isForbiddenHost(host)) return 'host: internal address';
   }
   if (

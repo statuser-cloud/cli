@@ -89,6 +89,7 @@ const [COMMAND, PREFIX] = BINARY
 export function runCli(
   args: string[],
   env: Record<string, string | undefined> = {},
+  stdinText?: string,
 ): Promise<CliResult> {
   return new Promise((resolve) => {
     const child = spawn(COMMAND, [...PREFIX, ...args], {
@@ -105,6 +106,9 @@ export function runCli(
     let stderr = '';
     child.stdout.on('data', (chunk) => (stdout += chunk));
     child.stderr.on('data', (chunk) => (stderr += chunk));
+    if (stdinText !== undefined) {
+      child.stdin.write(stdinText);
+    }
     child.stdin.end();
     child.on('close', (code) => resolve({ code, stdout, stderr }));
   });

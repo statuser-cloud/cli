@@ -45,6 +45,10 @@ describe('statuser completion', { timeout: 30_000 }, () => {
       'http',
       'heartbeat',
     ]);
+    expect(bash(file, 'statuser servers import --protocol k')).toEqual([
+      'keyword',
+    ]);
+    expect(bash(file, 'statuser servers mo')).toEqual(['move']);
     // A flag value is not taken for a subcommand on the way.
     expect(bash(file, 'statuser servers update --project 100 --dry')).toEqual([
       '--dry-run',

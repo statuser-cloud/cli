@@ -1,6 +1,8 @@
 import type { Command } from 'commander';
 import { SCENARIO_LOCATIONS, SCENARIO_TIMEOUTS } from './scenarios/config.js';
+import { BULK_PROTOCOLS } from './servers-bulk/parse.js';
 import { MANAGED_PROTOCOLS } from './servers-config/fields.js';
+import { DNS_TYPES, HTTP_METHODS } from './servers-config/parse.js';
 
 export const SHELLS = ['bash', 'zsh', 'fish'] as const;
 export type Shell = (typeof SHELLS)[number];
@@ -24,6 +26,9 @@ const STATUSES = ['ongoing', 'resolved'];
 const VALUES: Record<string, string[]> = {
   '--protocol': [...MANAGED_PROTOCOLS, 'scenario'],
   'servers add --protocol': [...MANAGED_PROTOCOLS].filter((p) => p !== 'llm'),
+  'servers import --protocol': [...BULK_PROTOCOLS],
+  'servers import --http-method': [...HTTP_METHODS],
+  'servers import --dns-types': [...DNS_TYPES],
   '--regions': [...SCENARIO_LOCATIONS],
   '--location': [...SCENARIO_LOCATIONS],
   'scenarios test --timeout': SCENARIO_TIMEOUTS.map(String),
