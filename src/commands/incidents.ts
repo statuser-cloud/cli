@@ -106,7 +106,9 @@ export function registerIncidentsCommands(program: Command): void {
           t.incidentStatus(incident.status),
           formatTime(incident.started_at),
           formatDuration(incident.started_at, incident.ended_at),
-          incident.root_error,
+          incident.error_message
+            ? `${incident.root_error}: ${truncateTableText(incident.error_message, 80)}`
+            : incident.root_error,
         ]),
       );
     });
@@ -148,6 +150,9 @@ export function registerIncidentsCommands(program: Command): void {
         ),
       );
       printLine(t.incidentError(incident.root_error));
+      if (incident.error_message) {
+        printLine(t.incidentErrorDetails(incident.error_message));
+      }
       // Diagnostics depend on the plan and may not exist at all.
       if (incident.details?.length) {
         printLine(
@@ -253,6 +258,13 @@ export function registerIncidentsCommands(program: Command): void {
 }
 
 const COMMENT_MAX_LENGTH = 65_535;
+
+function truncateTableText(raw: string, maxLength: number): string {
+  const singleLine = raw.replace(/\s+/g, ' ').trim();
+  const chars = Array.from(singleLine);
+  if (chars.length <= maxLength) return singleLine;
+  return `${chars.slice(0, maxLength - 1).join('')}…`;
+}
 
 export function splitList(raw: string | undefined): string[] {
   return (raw ?? '')

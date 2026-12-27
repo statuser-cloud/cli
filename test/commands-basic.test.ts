@@ -517,3 +517,130 @@ describe('free plan defaults', { timeout: 30_000 }, () => {
     });
   });
 });
+
+describe('heartbeat error details', { timeout: 30_000 }, () => {
+  it('sends --error with --fail, strips C0/C1 before truncating non-BMP chars, and omits error from --json', async () => {
+    const result = await cli(
+      () => ({ status: 204 }),
+      [
+        'heartbeat',
+        'ping',
+        'tok',
+        '--fail',
+        '--error',
+        `${'\u0085'.repeat(500)}pg_dump:\n  timeout   expired`,
+      ],
+    );
+    expect(result.code).toBe(0);
+    expect(server!.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'POST /v1/heartbeat/tok/fail',
+    ]);
+    expect(server!.requests[0]?.body).toEqual({
+      error: 'pg_dump: timeout expired',
+    });
+    await server!.close();
+    server = undefined;
+
+    const longReason = '🔥'.repeat(510);
+    const truncated = await cli(
+      () => ({ status: 204 }),
+      ['--json', 'heartbeat', 'ping', 'tok', '--fail', '--error', longReason],
+    );
+    expect(truncated.code).toBe(0);
+    const sentError = (server!.requests[0]?.body as { error: string }).error;
+    expect(Array.from(sentError)).toHaveLength(500);
+    expect(sentError).toBe('🔥'.repeat(500));
+    expect(JSON.parse(truncated.stdout)).toEqual({
+      ok: true,
+      fail: true,
+    });
+  });
+
+  it('rejects --error without --fail', async () => {
+    const result = await cli(
+      () => ({ status: 204 }),
+      ['heartbeat', 'ping', 'tok', '--error', 'should fail'],
+    );
+    expect(result.code).toBe(2);
+    expect(server!.requests).toHaveLength(0);
+  });
+
+  it('prints error_message in incidents get (ru/en) and truncates by code points in incidents list', async () => {
+    const baseIncident = {
+      id: 42,
+      server_id: 1,
+      status: 'ongoing',
+      root_error: 'heartbeat_failure',
+      error_message: 'pg_dump: connection timeout',
+      started_at: '2026-12-27T10:00:00.000Z',
+      ended_at: null,
+      details: null,
+      replay: null,
+    };
+    const withoutDetails = {
+      ...baseIncident,
+      id: 43,
+      root_error: 'bad_gateway',
+      error_message: null,
+    };
+    const longEmojiIncident = {
+      ...baseIncident,
+      id: 44,
+      error_message: '🔥'.repeat(90),
+    };
+
+    server = await startFakeApi((r) => {
+      if (r.path === '/v1/incidents/42') return { body: baseIncident };
+      if (r.path === '/v1/incidents/42/server') {
+        return { body: { name: 'Backup', host: 'backup-job' } };
+      }
+      if (r.path === '/v1/incidents/43') return { body: withoutDetails };
+      if (r.path === '/v1/incidents/43/server') {
+        return { body: { name: 'API', host: 'https://api.example' } };
+      }
+      if (r.path === '/v1/incidents') {
+        return { body: [baseIncident, withoutDetails, longEmojiIncident] };
+      }
+      if (r.path === '/v1/servers') {
+        return { body: [{ id: 1, name: 'Backup', host: 'backup-job' }] };
+      }
+      return { body: {} };
+    });
+
+    const getRu = await runCli(['incidents', 'get', '42'], {
+      STATUSER_API_URL: server.url,
+      STATUSER_API_KEY: 'test-key',
+      LC_ALL: 'ru_RU.UTF-8',
+    });
+    expect(getRu.code).toBe(0);
+    expect(getRu.stdout).toContain('Детали: pg_dump: connection timeout');
+
+    const getEn = await runCli(['incidents', 'get', '42'], {
+      STATUSER_API_URL: server.url,
+      STATUSER_API_KEY: 'test-key',
+      LC_ALL: 'en_US.UTF-8',
+    });
+    expect(getEn.code).toBe(0);
+    expect(getEn.stdout).toContain('Details: pg_dump: connection timeout');
+
+    const getWithout = await runCli(['incidents', 'get', '43'], {
+      STATUSER_API_URL: server.url,
+      STATUSER_API_KEY: 'test-key',
+      LC_ALL: 'en_US.UTF-8',
+    });
+    expect(getWithout.code).toBe(0);
+    expect(getWithout.stdout).not.toContain('Details:');
+
+    const listRes = await runCli(['incidents', 'list'], {
+      STATUSER_API_URL: server.url,
+      STATUSER_API_KEY: 'test-key',
+      LC_ALL: 'en_US.UTF-8',
+    });
+    expect(listRes.code).toBe(0);
+    expect(listRes.stdout).toContain(
+      'heartbeat_failure: pg_dump: connection timeout',
+    );
+    expect(listRes.stdout).toContain(`heartbeat_failure: ${'🔥'.repeat(79)}…`);
+    expect(listRes.stdout).toContain('bad_gateway');
+  });
+});

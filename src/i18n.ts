@@ -108,6 +108,9 @@ const ru = {
   cmdHeartbeat: 'heartbeat-проверки',
   cmdHeartbeatPing: 'отправить сигнал heartbeat',
   optFail: 'сообщить об ошибке, а не об успехе',
+  optHeartbeatError: 'причина сбоя (только с --fail, до 500 символов)',
+  heartbeatErrorRequiresFail:
+    'Флаг --error используется только вместе с --fail.',
   cmdRun: 'выполнить команду и отправить heartbeat по её итогу',
   optHeartbeatToken:
     'токен heartbeat (или STATUSER_HEARTBEAT_TOKEN); API-ключ тогда не нужен',
@@ -127,6 +130,11 @@ const ru = {
     'Укажите команду после --: statuser run --heartbeat <токен> -- ./backup.sh',
   runSpawnFailed: (cmd: string, message: string) =>
     `Не удалось запустить ${cmd}: ${message}`,
+  runExitReason: (code: number) => `код выхода ${code}`,
+  runSignalReason: (signal: string, exitCode: number) =>
+    `завершено сигналом ${signal} (код выхода ${exitCode})`,
+  runSpawnReason: (code?: string) =>
+    code ? `не удалось запустить (${code})` : 'не удалось запустить',
 
   // maintenance
   cmdMaintenance: 'плановые работы на странице статуса',
@@ -246,6 +254,7 @@ const ru = {
   incidentEnded: (time: string) => `Конец: ${time}`,
   incidentDurationLine: (duration: string) => `Длительность: ${duration}`,
   incidentError: (error: string) => `Ошибка: ${error}`,
+  incidentErrorDetails: (details: string) => `Детали: ${details}`,
   incidentDiagnostics: (locations: string) =>
     `Диагностика: ${locations} (подробно — с --json)`,
   duration: (days: number, hours: number, minutes: number): string =>
@@ -740,6 +749,8 @@ const en: Messages = {
   cmdHeartbeat: 'heartbeat checks',
   cmdHeartbeatPing: 'send a heartbeat signal',
   optFail: 'report a failure instead of success',
+  optHeartbeatError: 'failure reason (only with --fail, up to 500 chars)',
+  heartbeatErrorRequiresFail: '--error can only be used together with --fail.',
   cmdRun: 'run a command and send a heartbeat based on its result',
   optHeartbeatToken:
     'heartbeat token (or STATUSER_HEARTBEAT_TOKEN); no API key needed then',
@@ -758,6 +769,11 @@ const en: Messages = {
   runNoCommand:
     'Pass a command after --: statuser run --heartbeat <token> -- ./backup.sh',
   runSpawnFailed: (cmd, message) => `Could not start ${cmd}: ${message}`,
+  runExitReason: (code) => `exit code ${code}`,
+  runSignalReason: (signal, exitCode) =>
+    `killed by ${signal} (exit code ${exitCode})`,
+  runSpawnReason: (code) =>
+    code ? `failed to start (${code})` : 'failed to start',
 
   cmdMaintenance: 'planned maintenance on a status page',
   cmdMaintenanceStart: 'open planned maintenance starting now',
@@ -873,6 +889,7 @@ const en: Messages = {
   incidentEnded: (time) => `Ended: ${time}`,
   incidentDurationLine: (duration) => `Duration: ${duration}`,
   incidentError: (error) => `Error: ${error}`,
+  incidentErrorDetails: (details) => `Details: ${details}`,
   incidentDiagnostics: (locations) =>
     `Diagnostics: ${locations} (details with --json)`,
   duration: (days, hours, minutes) =>

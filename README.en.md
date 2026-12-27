@@ -344,7 +344,7 @@ Checks still run and incidents are recorded during a window, while notifications
 STATUSER_HEARTBEAT_TOKEN=… statuser run -- ./backup.sh
 ```
 
-If the command exits with code `0`, Statuser records an "ok" ping; any non-zero code sends a failure ping and opens an incident immediately. `statuser run` exits with the child command's exact exit code: if the ping itself fails due to a network issue, a successful backup is not turned into a failed step. If the child process is killed by a signal, the exit code is `128 + signal`, following standard shell conventions.
+If the command exits with code `0`, Statuser records an "ok" ping; any non-zero code sends a failure ping and opens an incident immediately (automatically passing the exit code or signal as the failure reason, without capturing the command output). `statuser run` exits with the child command's exact exit code: if the ping itself fails due to a network issue, a successful backup is not turned into a failed step. If the child process is killed by a signal, the exit code is `128 + signal`, following standard shell conventions.
 
 Crontab example:
 
@@ -357,7 +357,7 @@ Cron uses a minimal `PATH`, so specify the full path to `statuser` (check with `
 - The token is the final path segment of the heartbeat server URL: `https://hb.statuser.cloud/<token>`. No API key is needed on the host running cron. Pass the token via an environment variable rather than `--heartbeat`, so it isn't exposed in process listings.
 - If an API key is already configured on the machine, you can pass the server ID instead of copying the token: `statuser run --server 101 -- ./backup.sh`.
 - Until the first ping arrives, Statuser does not track missed runs. Set the server interval and grace period with headroom for the longest run.
-- Standalone ping without wrapping a command: `statuser heartbeat ping "$TOKEN"` (add `--fail` for a failure ping).
+- Standalone ping without wrapping a command: `statuser heartbeat ping "$TOKEN"` (add `--fail` for a failure ping, and optionally `--error "pg_dump timeout"` to record a reason). Do not pass secrets in `--error`: command arguments are visible in the process list and the value is stored by Statuser.
 - Ready-to-use PostgreSQL, MySQL, and MS SQL backup scripts, generic cron wrappers, and systemd timer templates live in [statuser-cloud/examples](https://github.com/statuser-cloud/examples).
 
 ## Incidents

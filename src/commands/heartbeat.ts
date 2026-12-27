@@ -11,10 +11,34 @@ import { parseId, type Server } from './servers.js';
 const PING_ATTEMPTS = 3;
 const PING_RETRY_DELAY_MS = 2_000;
 const PING_TIMEOUT_MS = 10_000;
+const MAX_ERROR_REASON_LENGTH = 500;
 
 interface TokenOptions {
   heartbeat?: string;
   server?: number;
+}
+
+interface ChildRunResult {
+  exitCode: number;
+  errorReason?: string;
+}
+
+export function normalizeErrorReason(raw: string): string | undefined {
+  const cleaned = raw
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return undefined;
+  return Array.from(cleaned).slice(0, MAX_ERROR_REASON_LENGTH).join('');
+}
+
+function formatSpawnErrorReason(error: NodeJS.ErrnoException): string {
+  const code =
+    typeof error.code === 'string' && /^[A-Z0-9_]+$/.test(error.code)
+      ? error.code
+      : undefined;
+  return t.runSpawnReason(code);
 }
 
 export function registerHeartbeatCommands(program: Command): void {
@@ -26,12 +50,20 @@ export function registerHeartbeatCommands(program: Command): void {
     .argument('[token]', t.optHeartbeatToken)
     .option('--server <id>', t.optHeartbeatServer, parseId)
     .option('--fail', t.optFail)
+    .option('-e, --error <text>', t.optHeartbeatError)
     .action(
       async (
         token: string | undefined,
-        opts: { server?: number; fail?: boolean },
+        opts: { server?: number; fail?: boolean; error?: string },
         command: Command,
       ) => {
+        if (opts.error !== undefined && !opts.fail) {
+          throw new CliError(t.heartbeatErrorRequiresFail, ExitCode.Usage);
+        }
+        const errorMessage =
+          opts.error !== undefined
+            ? normalizeErrorReason(opts.error)
+            : undefined;
         const resolved = await resolveToken(command, {
           heartbeat: token,
           server: opts.server,
@@ -40,10 +72,11 @@ export function registerHeartbeatCommands(program: Command): void {
           await anonymousClient(command),
           resolved,
           !!opts.fail,
+          errorMessage,
         );
-        if (globalOptions(command).json)
+        if (globalOptions(command).json) {
           printJson({ ok: true, fail: !!opts.fail });
-        else printLine(opts.fail ? t.heartbeatFailSent : t.heartbeatSent);
+        } else printLine(opts.fail ? t.heartbeatFailSent : t.heartbeatSent);
       },
     );
 
@@ -64,10 +97,15 @@ export function registerHeartbeatCommands(program: Command): void {
       // With --json stdout carries only our report, so the command's own
       // output goes to stderr.
       const json = !!globalOptions(command).json;
-      const exitCode = await runChild(file, args, json);
+      const result = await runChild(file, args, json);
       let delivered = true;
       try {
-        await sendHeartbeat(client, token, exitCode !== 0);
+        await sendHeartbeat(
+          client,
+          token,
+          result.exitCode !== 0,
+          result.errorReason,
+        );
       } catch (error) {
         // The command's own result wins: a backup that succeeded must not
         // turn into a failed CI step because the ping did not get through.
@@ -75,9 +113,13 @@ export function registerHeartbeatCommands(program: Command): void {
         printErr(t.heartbeatSendFailed(describe(error)));
       }
       if (json) {
-        printJson({ exit_code: exitCode, fail: exitCode !== 0, delivered });
+        printJson({
+          exit_code: result.exitCode,
+          fail: result.exitCode !== 0,
+          delivered,
+        });
       }
-      process.exitCode = exitCode;
+      process.exitCode = result.exitCode;
     });
 }
 
@@ -116,6 +158,7 @@ async function sendHeartbeat(
   client: StatuserClient,
   token: string,
   fail: boolean,
+  errorMessage?: string,
 ): Promise<void> {
   const path = `/v1/heartbeat/${encodeURIComponent(token)}${fail ? '/fail' : ''}`;
   for (let attempt = 1; ; attempt += 1) {
@@ -123,6 +166,7 @@ async function sendHeartbeat(
       await client.call({
         method: 'POST',
         path,
+        ...(fail && errorMessage ? { body: { error: errorMessage } } : {}),
         anonymous: true,
         timeoutMs: PING_TIMEOUT_MS,
       });
@@ -155,7 +199,7 @@ function runChild(
   file: string,
   args: string[],
   stdoutToStderr: boolean,
-): Promise<number> {
+): Promise<ChildRunResult> {
   return new Promise((resolve) => {
     const ownGroup = process.platform !== 'win32' && !process.stdin.isTTY;
     let child: ReturnType<typeof spawn>;
@@ -168,9 +212,13 @@ function runChild(
     } catch (error) {
       // Some failures (ENAMETOOLONG, a bad argument) are thrown at once
       // instead of emitted; they still end in a failure ping and a report.
-      const code = (error as NodeJS.ErrnoException).code;
-      printErr(t.runSpawnFailed(file, (error as Error).message));
-      resolve(code === 'EACCES' ? 126 : 127);
+      const err = error as NodeJS.ErrnoException;
+      const code = err.code;
+      printErr(t.runSpawnFailed(file, err.message));
+      resolve({
+        exitCode: code === 'EACCES' ? 126 : 127,
+        errorReason: formatSpawnErrorReason(err),
+      });
       return;
     }
     const forwarded = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
@@ -201,14 +249,30 @@ function runChild(
       settled = true;
       cleanup();
       printErr(t.runSpawnFailed(file, error.message));
-      resolve(error.code === 'EACCES' ? 126 : 127);
+      resolve({
+        exitCode: error.code === 'EACCES' ? 126 : 127,
+        errorReason: formatSpawnErrorReason(error),
+      });
     });
     child.on('exit', (code, signal) => {
       if (settled) return;
       settled = true;
       cleanup();
-      if (code !== null) resolve(code);
-      else resolve(128 + (signal ? (constants.signals[signal] ?? 0) : 0));
+      if (code !== null) {
+        resolve(
+          code === 0
+            ? { exitCode: 0 }
+            : { exitCode: code, errorReason: t.runExitReason(code) },
+        );
+      } else {
+        const exitCode = 128 + (signal ? (constants.signals[signal] ?? 0) : 0);
+        resolve({
+          exitCode,
+          errorReason: signal
+            ? t.runSignalReason(signal, exitCode)
+            : t.runExitReason(exitCode),
+        });
+      }
     });
   });
 }

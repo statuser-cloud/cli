@@ -32,6 +32,7 @@ describe('statuser run', { timeout: 30_000 }, () => {
     expect(api.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       'POST /v1/heartbeat/tok',
     ]);
+    expect(api.requests[0]?.body).toBeUndefined();
     // No API key is needed or sent for heartbeat.
     expect(api.requests[0]?.headers.authorization).toBeUndefined();
   });
@@ -65,6 +66,42 @@ describe('statuser run', { timeout: 30_000 }, () => {
     const result = await run(api, [NODE, '-e', 'process.exit(3)']);
     expect(result.code).toBe(3);
     expect(api.requests.map((r) => r.path)).toEqual(['/v1/heartbeat/tok/fail']);
+    expect(api.requests[0]?.body).toEqual({ error: 'exit code 3' });
+  });
+
+  it('localizes generated failure reasons in ru locale', async () => {
+    const api = await heartbeatApi();
+    const result = await runCli(
+      ['run', '--heartbeat', 'tok', '--', NODE, '-e', 'process.exit(3)'],
+      { STATUSER_API_URL: api.url, LC_ALL: 'ru_RU.UTF-8' },
+    );
+    expect(result.code).toBe(3);
+    expect(api.requests[0]?.body).toEqual({ error: 'код выхода 3' });
+  });
+
+  it('keeps JSON output and exit code when /fail with body is rejected', async () => {
+    const api = await heartbeatApi({ status: 400, body: { message: 'bad' } });
+    const result = await runCli(
+      [
+        '--json',
+        'run',
+        '--heartbeat',
+        'tok',
+        '--',
+        NODE,
+        '-e',
+        'process.exit(3)',
+      ],
+      { STATUSER_API_URL: api.url },
+    );
+    expect(result.code).toBe(3);
+    expect(api.requests[0]?.body).toEqual({ error: 'exit code 3' });
+    expect(JSON.parse(result.stdout)).toEqual({
+      exit_code: 3,
+      fail: true,
+      delivered: false,
+    });
+    expect(result.stderr).toMatch(/bad/i);
   });
 
   it('maps death by signal to 128 + signal number', async () => {
@@ -76,13 +113,22 @@ describe('statuser run', { timeout: 30_000 }, () => {
     ]);
     expect(result.code).toBe(143);
     expect(api.requests.map((r) => r.path)).toEqual(['/v1/heartbeat/tok/fail']);
+    expect(api.requests[0]?.body).toEqual({
+      error: 'killed by SIGTERM (exit code 143)',
+    });
   });
 
-  it('returns 127 and reports failure for a missing command', async () => {
+  it('returns 127 and reports only errno code for a missing command', async () => {
     const api = await heartbeatApi();
-    const result = await run(api, ['/nonexistent/statuser-test-command']);
+    const result = await run(api, [
+      '/nonexistent/statuser-test-command --inline-secret=topsecret',
+      '--secret-flag=hunter2',
+    ]);
     expect(result.code).toBe(127);
     expect(api.requests.map((r) => r.path)).toEqual(['/v1/heartbeat/tok/fail']);
+    expect(api.requests[0]?.body).toEqual({
+      error: 'failed to start (ENOENT)',
+    });
   });
 
   it('keeps a successful exit when the ping is rejected', async () => {
