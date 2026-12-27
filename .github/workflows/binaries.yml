@@ -32,7 +32,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          # Pinned: Node 24.24.0 + postject fails on macOS x64 with
+          # "dyld: unsupported thread-local, larger than 4GB".
+          node-version: '24.23.0'
           cache: 'npm'
 
       - name: Install dependencies
